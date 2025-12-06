@@ -2,6 +2,8 @@
 
 A powerful, local web application for colorizing manga and black & white images using deep learning. Now featuring **Smart Auto-Color** with Anime Face Detection and **Magic Wand** hints for precise control.
 
+> ⚠️ **Test Version Notice:** Currently, only the **Auto Coloring** mode is fully functional. Advanced features like **Hint Color** and **Click-to-Color** (Magic Wand) are under development and not yet working in this release.
+
 ## ✨ Features
 
 *   **Smart Auto-Color:** Automatically detects anime faces, hair, and clothes to apply consistent color hints across pages.
