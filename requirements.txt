@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+python-multipart
+opencv-python-headless
+numpy
+Pillow
+torch
+torchvision
+scikit-image
+requests

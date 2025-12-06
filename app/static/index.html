@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manga Colorizer</title>
+    <style>
+        :root {
+            --primary: #667eea;
+            --secondary: #764ba2;
+            --accent: #4CAF50;
+            --bg: #f5f5f5;
+            --text: #333;
+            --border: #ddd;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+        header {
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            color: white;
+            width: 100%;
+            padding: 1rem 0;
+            text-align: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        h1 { margin: 0; font-size: 1.8rem; }
+        main {
+            width: 90%;
+            max-width: 1000px;
+            margin-top: 2rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2rem;
+        }
+        .upload-area {
+            width: 100%;
+            max-width: 600px;
+            height: 200px;
+            border: 3px dashed var(--border);
+            border-radius: 10px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: white;
+        }
+        .upload-area:hover, .upload-area.dragover {
+            border-color: var(--primary);
+            background-color: #f0f4ff;
+        }
+        .upload-area p {
+            margin: 0.5rem 0;
+            color: #666;
+        }
+        .hidden { display: none; }
+        
+        .preview-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 2rem;
+            justify-content: center;
+            width: 100%;
+        }
+        .image-card {
+            background: white;
+            padding: 1rem;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            max-width: 45%;
+        }
+        .image-card h3 { margin-top: 0; margin-bottom: 1rem; }
+        canvas {
+            max-width: 100%;
+            height: auto;
+            border: 1px solid #eee;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 1rem;
+        }
+        button {
+            padding: 0.8rem 1.5rem;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: transform 0.1s;
+        }
+        button:active { transform: scale(0.98); }
+        .btn-primary {
+            background: var(--primary);
+            color: white;
+        }
+        .btn-success {
+            background: var(--accent);
+            color: white;
+        }
+        
+        .loader {
+            border: 5px solid #f3f3f3;
+            border-top: 5px solid var(--primary);
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .error-msg {
+            color: #e74c3c;
+            background: #fadbd8;
+            padding: 1rem;
+            border-radius: 5px;
+            display: none;
+        }
+        
+        /* Color Studio Styles */
+        .tab-btn {
+            padding: 5px 10px;
+            border: 1px solid #ddd;
+            background: #f9f9f9;
+            border-radius: 15px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .tab-btn.active {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+        .color-swatch:hover {
+            transform: scale(1.1);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            z-index: 1;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>🚀 Manga Colorizer</h1>
+    </header>
+    
+    <main>
+        <div id="upload-zone" class="upload-area">
+            <svg width="50" height="50" viewBox="0 0 24 24" fill="none" stroke="#666" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+            <p>Drag & Drop Manga Page Here</p>
+            <p>or <strong>Click to Upload</strong></p>
+            <input type="file" id="file-input" class="hidden" accept="image/png, image/jpeg, image/webp">
+        </div>
+
+        <div id="loading" class="hidden">
+            <div class="loader"></div>
+            <p>Colorizing... (This may take a few seconds)</p>
+        </div>
+
+        <div id="error-box" class="error-msg"></div>
+
+        <div id="results" class="preview-container hidden">
+            <div class="image-card">
+                <h3>Original</h3>
+                <canvas id="canvas-original"></canvas>
+            </div>
+            <div class="image-card">
+                <h3>Colorized</h3>
+                <canvas id="canvas-result"></canvas>
+            </div>
+        </div>
+
+        <div id="controls" class="controls hidden">
+            <button id="btn-download" class="btn-success">Download Colorized</button>
+            <button id="btn-new" class="btn-primary">Colorize Another</button>
+        </div>
+
+        <!-- Color Studio -->
+        <div id="color-studio" class="controls hidden" style="flex-direction: column; width: 100%; max-width: 800px; background: white; padding: 1rem; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1);">
+            <h3 style="margin: 0 0 1rem 0; text-align: center; color: #333;">🎨 Color Studio</h3>
+            
+            <!-- Search -->
+            <div style="width: 100%; margin-bottom: 1rem;">
+                <input type="text" id="color-search" placeholder="Search colors (e.g., 'skin', 'sky', 'hair')..." style="width: 100%; padding: 0.5rem; border: 1px solid #ddd; border-radius: 4px;">
+            </div>
+
+            <!-- Categories -->
+            <div class="color-tabs" style="display: flex; gap: 0.5rem; margin-bottom: 1rem; overflow-x: auto; padding-bottom: 5px;">
+                <button class="tab-btn active" data-cat="all">All</button>
+                <button class="tab-btn" data-cat="skin">Skin Tones</button>
+                <button class="tab-btn" data-cat="hair">Hair</button>
+                <button class="tab-btn" data-cat="clothes">Clothes</button>
+                <button class="tab-btn" data-cat="nature">Nature</button>
+            </div>
+
+            <!-- Swatches Grid -->
+            <div id="color-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(30px, 1fr)); gap: 5px; max-height: 150px; overflow-y: auto; padding: 5px; border: 1px solid #eee;">
+                <!-- Swatches injected by JS -->
+            </div>
+            
+            <!-- Selected Color Display -->
+            <div style="margin-top: 1rem; display: flex; align-items: center; gap: 1rem; padding-top: 1rem; border-top: 1px solid #eee;">
+                <div id="selected-swatch" style="width: 40px; height: 40px; border-radius: 50%; border: 2px solid #ddd; background: #ff6b6b;"></div>
+                <div>
+                    <div id="selected-name" style="font-weight: bold;">Salmon</div>
+                    <div id="selected-hex" style="color: #666; font-size: 0.9rem;">#ff6b6b</div>
+                </div>
+                <div style="margin-left: auto;">
+                    <label>Custom:</label>
+                    <input type="color" id="master-color-picker" value="#ff6b6b">
+                </div>
+            </div>
+        </div>
+
+        <div id="hint-controls" class="controls hidden" style="margin-top: 1rem; flex-wrap: wrap; justify-content: center; gap: 1rem; background: white; padding: 1rem; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1);">
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <label>Hint Color:</label>
+                <!-- Linked to Master Picker -->
+                <div id="hint-color-display" style="width: 24px; height: 24px; border-radius: 50%; background: #ff6b6b; border: 1px solid #ccc;"></div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <label for="brush-size">Size:</label>
+                <input type="range" id="brush-size" min="5" max="50" value="20">
+                <span id="brush-size-val">20px</span>
+            </div>
+            <button id="btn-add-hint" class="btn-primary" style="background: #f39c12;">Add Hints Mode</button>
+            <button id="btn-clear-hints" class="btn-primary" style="background: #e74c3c;">Clear Hints</button>
+            <button id="btn-recolorize" class="btn-success" disabled>Recolorize with Hints</button>
+        </div>
+
+        <div id="refine-controls" class="controls hidden" style="margin-top: 1rem; flex-wrap: wrap; justify-content: center; gap: 1rem; background: #e8f4f8; padding: 1rem; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); border: 1px solid #b3e5fc;">
+            <h3 style="width: 100%; text-align: center; margin: 0 0 0.5rem 0; color: #0277bd;">✨ Smart Refine (Click & Color)</h3>
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <label>Color:</label>
+                <!-- Linked to Master Picker -->
+                <div id="refine-color-display" style="width: 24px; height: 24px; border-radius: 50%; background: #ff6b6b; border: 1px solid #ccc;"></div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <label for="refine-tolerance">Tolerance:</label>
+                <input type="range" id="refine-tolerance" min="1" max="50" value="10">
+                <span id="refine-tolerance-val">10</span>
+            </div>
+            <button id="btn-refine-mode" class="btn-primary" style="background: #039be5;">Enable Refine Mode</button>
+        </div>
+    </main>
+
+    <script>
+        const uploadZone = document.getElementById('upload-zone');
+        const fileInput = document.getElementById('file-input');
+        const loading = document.getElementById('loading');
+        const results = document.getElementById('results');
+        const controls = document.getElementById('controls');
+        
+        const colorStudio = document.getElementById('color-studio');
+        const hintControls = document.getElementById('hint-controls');
+        const refineControls = document.getElementById('refine-controls');
+        
+        const errorBox = document.getElementById('error-box');
+        const canvasOriginal = document.getElementById('canvas-original');
+        const canvasResult = document.getElementById('canvas-result');
+        const btnDownload = document.getElementById('btn-download');
+        const btnNew = document.getElementById('btn-new');
+        
+        // Master Color Controls
+        const masterColorPicker = document.getElementById('master-color-picker');
+        const selectedSwatch = document.getElementById('selected-swatch');
+        const selectedName = document.getElementById('selected-name');
+        const selectedHex = document.getElementById('selected-hex');
+        const colorGrid = document.getElementById('color-grid');
+        const colorSearch = document.getElementById('color-search');
+        const tabBtns = document.querySelectorAll('.tab-btn');
+        
+        // Linked Displays
+        const hintColorDisplay = document.getElementById('hint-color-display');
+        const refineColorDisplay = document.getElementById('refine-color-display');
+
+        const brushSize = document.getElementById('brush-size');
+        const brushSizeVal = document.getElementById('brush-size-val');
+        const btnAddHint = document.getElementById('btn-add-hint');
+        const btnClearHints = document.getElementById('btn-clear-hints');
+        const btnRecolorize = document.getElementById('btn-recolorize');
+
+        // Refine Controls
+        const refineTolerance = document.getElementById('refine-tolerance');
+        const refineToleranceVal = document.getElementById('refine-tolerance-val');
+        const btnRefineMode = document.getElementById('btn-refine-mode');
+
+        let currentFile = null;
+        let resultBlob = null;
+        let currentJobId = null;
+        let hints = [];
+        let isHintMode = false;
+        let isRefineMode = false;
+        
+        // --- COLOR DATA ---
+        const COLOR_PALETTE = [
+            // Skin Tones
+            { name: "Pale Skin", hex: "#ffe0bd", cat: "skin" },
+            { name: "Fair Skin", hex: "#ffcd94", cat: "skin" },
+            { name: "Medium Skin", hex: "#eac086", cat: "skin" },
+            { name: "Tan Skin", hex: "#d2a978", cat: "skin" },
+            { name: "Dark Skin", hex: "#8d5524", cat: "skin" },
+            { name: "Anime Blush", hex: "#ffaaaa", cat: "skin" },
+            
+            // Hair
+            { name: "Black Hair", hex: "#090806", cat: "hair" },
+            { name: "Dark Brown", hex: "#3b3024", cat: "hair" },
+            { name: "Chestnut", hex: "#504444", cat: "hair" },
+            { name: "Blonde", hex: "#faf0be", cat: "hair" },
+            { name: "Platinum", hex: "#f0f0f0", cat: "hair" },
+            { name: "Red Hair", hex: "#b55239", cat: "hair" },
+            { name: "Anime Blue", hex: "#2980b9", cat: "hair" },
+            { name: "Anime Pink", hex: "#ff9ff3", cat: "hair" },
+            
+            // Clothes
+            { name: "Jeans Blue", hex: "#2c3e50", cat: "clothes" },
+            { name: "Navy", hex: "#000080", cat: "clothes" },
+            { name: "White Shirt", hex: "#ffffff", cat: "clothes" },
+            { name: "Black Suit", hex: "#1a1a1a", cat: "clothes" },
+            { name: "Red Dress", hex: "#c0392b", cat: "clothes" },
+            { name: "School Uniform", hex: "#34495e", cat: "clothes" },
+            
+            // Nature / Background
+            { name: "Sky Blue", hex: "#87ceeb", cat: "nature" },
+            { name: "Grass Green", hex: "#2ecc71", cat: "nature" },
+            { name: "Tree Brown", hex: "#8b4513", cat: "nature" },
+            { name: "Cloud White", hex: "#ecf0f1", cat: "nature" },
+            { name: "Sunset Orange", hex: "#e67e22", cat: "nature" },
+            { name: "Night Blue", hex: "#192a56", cat: "nature" },
+            
+            // Basic
+            { name: "Red", hex: "#ff0000", cat: "basic" },
+            { name: "Green", hex: "#00ff00", cat: "basic" },
+            { name: "Blue", hex: "#0000ff", cat: "basic" },
+            { name: "Yellow", hex: "#ffff00", cat: "basic" },
+            { name: "Cyan", hex: "#00ffff", cat: "basic" },
+            { name: "Magenta", hex: "#ff00ff", cat: "basic" },
+        ];
+
+        // --- COLOR STUDIO LOGIC ---
+        function renderColors(filterText = "", category = "all") {
+            colorGrid.innerHTML = "";
+            const lowerFilter = filterText.toLowerCase();
+            
+            COLOR_PALETTE.forEach(color => {
+                if (category !== "all" && color.cat !== category && category !== "basic") return;
+                if (filterText && !color.name.toLowerCase().includes(lowerFilter)) return;
+                
+                const swatch = document.createElement("div");
+                swatch.style.backgroundColor = color.hex;
+                swatch.title = color.name;
+                swatch.className = "color-swatch";
+                swatch.style.width = "100%";
+                swatch.style.paddingBottom = "100%"; // Square aspect ratio
+                swatch.style.borderRadius = "4px";
+                swatch.style.cursor = "pointer";
+                swatch.style.border = "1px solid #ddd";
+                
+                swatch.onclick = () => selectColor(color.hex, color.name);
+                
+                colorGrid.appendChild(swatch);
+            });
+        }
+
+        function selectColor(hex, name) {
+            masterColorPicker.value = hex;
+            selectedSwatch.style.backgroundColor = hex;
+            selectedName.textContent = name || "Custom";
+            selectedHex.textContent = hex;
+            
+            // Update linked displays
+            hintColorDisplay.style.backgroundColor = hex;
+            refineColorDisplay.style.backgroundColor = hex;
+            
+            localStorage.setItem('masterColor', hex);
+        }
+
+        // Init Color Studio
+        renderColors();
+        
+        // Event Listeners for Color Studio
+        colorSearch.addEventListener("input", (e) => renderColors(e.target.value, document.querySelector(".tab-btn.active").dataset.cat));
+        
+        tabBtns.forEach(btn => {
+            btn.addEventListener("click", () => {
+                tabBtns.forEach(b => b.classList.remove("active"));
+                btn.classList.add("active");
+                renderColors(colorSearch.value, btn.dataset.cat);
+            });
+        });
+        
+        masterColorPicker.addEventListener("input", (e) => {
+            selectColor(e.target.value, "Custom");
+        });
+
+        // Load saved color
+        if (localStorage.getItem('masterColor')) {
+            selectColor(localStorage.getItem('masterColor'), "Saved");
+        }
+
+        // Drag & Drop
+        uploadZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadZone.classList.add('dragover');
+        });
+
+        uploadZone.addEventListener('dragleave', () => {
+            uploadZone.classList.remove('dragover');
+        });
+
+        uploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+            if (e.dataTransfer.files.length) {
+                handleFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        uploadZone.addEventListener('click', () => fileInput.click());
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length) {
+                handleFile(e.target.files[0]);
+            }
+        });
+
+        function handleFile(file) {
+            if (!file.type.startsWith('image/')) {
+                showError('Please upload an image file (PNG, JPG, WebP).');
+                return;
+            }
+            currentFile = file;
+            showPreview(file);
+            processImage(file);
+        }
+
+        function showPreview(file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    canvasOriginal.width = img.width;
+                    canvasOriginal.height = img.height;
+                    const ctx = canvasOriginal.getContext('2d');
+                    ctx.drawImage(img, 0, 0);
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+            
+            uploadZone.classList.add('hidden');
+            results.classList.remove('hidden');
+            loading.classList.remove('hidden');
+            controls.classList.add('hidden');
+            hintControls.classList.add('hidden');
+            refineControls.classList.add('hidden');
+            errorBox.style.display = 'none';
+            
+            // Clear previous result
+            const ctx = canvasResult.getContext('2d');
+            ctx.clearRect(0, 0, canvasResult.width, canvasResult.height);
+        }
+
+        async function processImage(file) {
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const response = await fetch('/colorize', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Server error: ${response.statusText}`);
+                }
+
+                currentJobId = response.headers.get('X-Job-ID');
+                const blob = await response.blob();
+                resultBlob = blob;
+                
+                const img = new Image();
+                img.onload = () => {
+                    canvasResult.width = img.width;
+                    canvasResult.height = img.height;
+                    const ctx = canvasResult.getContext('2d');
+                    ctx.drawImage(img, 0, 0);
+                    
+                    loading.classList.add('hidden');
+                    controls.classList.remove('hidden');
+                    hintControls.classList.remove('hidden');
+                    refineControls.classList.remove('hidden');
+                };
+                img.src = URL.createObjectURL(blob);
+
+            } catch (err) {
+                loading.classList.add('hidden');
+                showError(err.message);
+            }
+        }
+
+        function showError(msg) {
+            errorBox.textContent = msg;
+            errorBox.style.display = 'block';
+        }
+
+        btnDownload.addEventListener('click', () => {
+            if (!resultBlob) return;
+            const url = URL.createObjectURL(resultBlob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'colorized_manga.png';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        });
+
+        btnNew.addEventListener('click', () => {
+            currentFile = null;
+            resultBlob = null;
+            currentJobId = null;
+            hints = [];
+            fileInput.value = '';
+            results.classList.add('hidden');
+            controls.classList.add('hidden');
+            hintControls.classList.add('hidden');
+            refineControls.classList.add('hidden');
+            uploadZone.classList.remove('hidden');
+            errorBox.style.display = 'none';
+        });
+
+        // Hint Logic
+        // Load settings from LocalStorage
+        if (localStorage.getItem('brushSize')) {
+            brushSize.value = localStorage.getItem('brushSize');
+            brushSizeVal.textContent = `${brushSize.value}px`;
+        }
+        // Note: Color is now handled by Color Studio init
+
+        brushSize.addEventListener('input', () => {
+            brushSizeVal.textContent = `${brushSize.value}px`;
+            localStorage.setItem('brushSize', brushSize.value);
+        });
+
+        // Removed old colorPicker listener as it is replaced by Master Picker
+
+        btnAddHint.addEventListener('click', () => {
+            isHintMode = !isHintMode;
+            if (isHintMode) {
+                isRefineMode = false;
+                updateRefineButton();
+            }
+            btnAddHint.textContent = isHintMode ? "Exit Hint Mode" : "Add Hints Mode";
+            btnAddHint.style.background = isHintMode ? "#27ae60" : "#f39c12";
+            canvasResult.style.cursor = isHintMode ? "crosshair" : "default";
+        });
+
+        // Refine Logic
+        refineTolerance.addEventListener('input', () => {
+            refineToleranceVal.textContent = refineTolerance.value;
+        });
+
+        btnRefineMode.addEventListener('click', () => {
+            isRefineMode = !isRefineMode;
+            if (isRefineMode) {
+                isHintMode = false;
+                // Reset Hint Button
+                btnAddHint.textContent = "Add Hints Mode";
+                btnAddHint.style.background = "#f39c12";
+            }
+            updateRefineButton();
+        });
+
+        function updateRefineButton() {
+            btnRefineMode.textContent = isRefineMode ? "Exit Refine Mode" : "Enable Click-to-Color";
+            btnRefineMode.style.background = isRefineMode ? "#27ae60" : "#039be5";
+            canvasResult.style.cursor = isRefineMode ? "pointer" : (isHintMode ? "crosshair" : "default");
+        }
+
+        canvasResult.addEventListener('click', async (e) => {
+            const rect = canvasResult.getBoundingClientRect();
+            const scaleX = canvasResult.width / rect.width;
+            const scaleY = canvasResult.height / rect.height;
+            
+            const x = Math.round((e.clientX - rect.left) * scaleX);
+            const y = Math.round((e.clientY - rect.top) * scaleY);
+
+            if (isRefineMode) {
+                // Smart Refine Click
+                if (!currentJobId) return;
+                
+                // Show loading state (simple cursor change or overlay)
+                canvasResult.style.cursor = "wait";
+                
+                try {
+                    const response = await fetch('/refine', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            job_id: currentJobId,
+                            x: x,
+                            y: y,
+                            color: masterColorPicker.value, // Use Master Picker
+                            tolerance: parseInt(refineTolerance.value)
+                        })
+                    });
+                    
+                    if (!response.ok) throw new Error("Refine failed");
+                    
+                    const blob = await response.blob();
+                    resultBlob = blob;
+                    redrawCanvas();
+                    
+                } catch (err) {
+                    showError(err.message);
+                } finally {
+                    canvasResult.style.cursor = "pointer";
+                }
+                return;
+            }
+
+            if (!isHintMode) return;
+            
+            // Existing Hint Logic
+            const colorHex = masterColorPicker.value; // Use Master Picker
+            const radius = parseInt(brushSize.value);
+            
+            // Convert Hex to BGR for backend
+            const r = parseInt(colorHex.substr(1,2), 16);
+            const g = parseInt(colorHex.substr(3,2), 16);
+            const b = parseInt(colorHex.substr(5,2), 16);
+            
+            const hint = {
+                x: x,
+                y: y,
+                color: [b, g, r], // BGR
+                radius: radius
+            };
+            
+            hints.push(hint);
+            
+            // Draw visual indicator
+            const ctx = canvasResult.getContext('2d');
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, 2 * Math.PI);
+            ctx.fillStyle = colorHex;
+            ctx.globalAlpha = 0.6;
+            ctx.fill();
+            ctx.globalAlpha = 1.0;
+            ctx.strokeStyle = "white";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            
+            btnRecolorize.disabled = false;
+            btnRecolorize.textContent = `Recolorize (${hints.length} hints)`;
+        });
+
+        btnClearHints.addEventListener('click', () => {
+            hints = [];
+            btnRecolorize.disabled = true;
+            btnRecolorize.textContent = "Recolorize with Hints";
+            redrawCanvas();
+        });
+
+        function redrawCanvas() {
+            if (!resultBlob) return;
+            const img = new Image();
+            img.onload = () => {
+                const ctx = canvasResult.getContext('2d');
+                ctx.clearRect(0, 0, canvasResult.width, canvasResult.height);
+                ctx.drawImage(img, 0, 0);
+            };
+            img.src = URL.createObjectURL(resultBlob);
+        }
+
+        btnRecolorize.addEventListener('click', async () => {
+            if (!currentJobId || hints.length === 0) return;
+            
+            loading.classList.remove('hidden');
+            hintControls.classList.add('hidden');
+            refineControls.classList.add('hidden');
+            colorStudio.classList.add('hidden');
+            
+            try {
+                const response = await fetch('/recolorize', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        job_id: currentJobId,
+                        hints: hints
+                    })
+                });
+
+                if (!response.ok) throw new Error("Recolorization failed");
+
+                const blob = await response.blob();
+                resultBlob = blob;
+                
+                redrawCanvas();
+                
+                hints = [];
+                btnRecolorize.disabled = true;
+                btnRecolorize.textContent = "Recolorize with Hints";
+                
+            } catch (e) {
+                showError(e.message);
+            } finally {
+                loading.classList.add('hidden');
+                hintControls.classList.remove('hidden');
+                refineControls.classList.remove('hidden');
+                colorStudio.classList.remove('hidden');
+            }
+        });
+    </script>
+</body>
+</html>
